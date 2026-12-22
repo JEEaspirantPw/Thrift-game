@@ -1,0 +1,112 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Flea Market Fashion</title><link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#8fd0e8;font-family:system-ui,sans-serif;color:#23150f}
+body{display:flex;flex-direction:column}canvas{display:block;touch-action:none}
+#top{display:flex;justify-content:space-between;padding:10px;background:#c2185b;color:#fff;font-weight:700}
+#view{flex:1;min-height:0;overflow:hidden}
+#panel{height:44%;overflow:auto;padding:10px;background:#fff4c2;border-top:6px dashed #c2185b}
+button{font:inherit;padding:9px 12px;margin:3px;border:2px solid #23150f;border-radius:8px;background:#fff;color:#23150f}
+button.go{background:#00796b;color:#fff}
+.item{display:flex;align-items:center;gap:6px;margin:6px 0}.item span{flex:1}
+.sw{width:22px;height:22px;border-radius:50%;border:2px solid #23150f}
+input{font:inherit;padding:8px;width:65%}#log{max-height:80px;overflow:auto;font-size:14px}
+</style></head><body>
+<div id="top"><span id="stage">Theme vote</span><span id="info"></span></div>
+<div id="view"></div><div id="panel"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),panel=$('#panel'),rnd=a=>a[Math.random()*a.length|0];
+const bots=['Riya','Kabir','Ana','Zed','Mira','Dev','Noor','Leo','Tara'];
+let money=50,theme='',owned={},left=180,timer,mode='vote',chat=[],reported=[];
+// name, category, slot, price, color, themes (W wedding, C college, R retro, P party)
+const items=[
+['Crop top','Tops','top',10,0xff5c8a,'CP'],['Check shirt','Shirts','top',15,0x3366cc,'CR'],['Band tee','T-shirts','top',10,0x222222,'CR'],
+['Denim jacket','Jackets','outer',20,0x4a6fa5,'CR'],['Long coat','Coats','outer',30,0x8b5a2b,'WR'],['Gold blazer','Blazers','outer',30,0xd4a017,'WP'],
+['Cargo pants','Pants','bottom',15,0x6b7b3a,'C'],['Flared jeans','Jeans','bottom',15,0x2b4c7e,'CR'],['Shorts','Shorts','bottom',10,0xe07a2f,'C'],
+['Party dress','Dresses','dress',30,0x9c27b0,'WP'],['Velvet suit','Suits','suit',30,0x5a0f2e,'WP'],['Sneakers','Shoes','shoes',15,0xffffff,'CR'],
+['Heels','Shoes','shoes',20,0xd32f2f,'WP'],['Stone ring','Rings','ring',10,0x00e5ff,'WP'],['Pearl necklace','Necklaces','neck',15,0xfff8e7,'WR'],
+['Shades','Glasses','glasses',10,0x111111,'RP'],['Bucket hat','Hats','hat',10,0x2e7d32,'CR'],['Sling bag','Bags','bag',15,0xa0522d,'CWR']];
+const themes={W:'Wedding guest',C:'College day',R:'Retro Bollywood',P:'Night party'};
+
+// 3D scene
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,100),gl=new THREE.WebGLRenderer({antialias:true,alpha:true});
+$('#view').appendChild(gl.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x775533,1));
+function mesh(g,c,x,y,z,p=scene){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);p.add(m);return m}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,16),ball=r=>new THREE.SphereGeometry(r,16,12);
+mesh(box(30,.2,30),0xc8a06a,0,-.1,0);
+mesh(box(4,.02,30),0x555555,4.5,.02,0);
+const market=new THREE.Group();scene.add(market);
+[[-2.6,-2,0xc2185b],[0,-3.2,0x00796b],[2.4,-2,0xf9a825]].forEach(([x,z,c])=>{
+ mesh(box(1.8,.7,.8),0x8d6e63,x,.35,z,market);mesh(box(2.1,.15,1.2),c,x,2.3,z,market);
+ [-.9,.9].forEach(d=>mesh(cyl(.05,.05,2.3),0x444444,x+d,1.15,z,market));
+ for(let i=0;i<5;i++)mesh(box(.28,.55,.1),rnd(items)[4],x-.7+i*.35,1.6,z,market)});
+
+function avatar(o){const g=new THREE.Group(),skin=0xc68a62,c=(s,d)=>o[s]?o[s][4]:d;
+ const full=o.dress||o.suit,torso=full?full[4]:c('top',0xbbbbbb),legs=o.suit?o.suit[4]:o.dress?skin:c('bottom',0x777777);
+ const short=o.bottom&&o.bottom[0]=='Shorts';
+ [-.17,.17].forEach(x=>{mesh(cyl(.11,.09,.9),short?skin:legs,x,.55,0,g);if(short)mesh(cyl(.13,.13,.35),legs,x,.82,0,g);
+  mesh(box(.22,.14,.36),c('shoes',0x555555),x,.07,.06,g)});
+ mesh(cyl(.3,.25,.75),torso,0,1.35,0,g);
+ if(o.dress)mesh(cyl(.27,.55,.7),torso,0,.8,0,g);
+ if(o.outer){[-.24,.24].forEach(x=>mesh(box(.2,o.outer[1]=='Coats'?1.2:.75,.62),o.outer[4],x,o.outer[1]=='Coats'?1.12:1.35,0,g))}
+ [-.4,.4].forEach(x=>{mesh(cyl(.08,.07,.75),o.outer?o.outer[4]:torso,x,1.33,0,g);mesh(ball(.09),skin,x,.9,0,g)});
+ mesh(ball(.28),skin,0,2.02,0,g);mesh(ball(.29),0x2b1a10,0,2.09,-.05,g);
+ if(o.glasses)[-.1,.1].forEach(x=>mesh(box(.15,.09,.04),o.glasses[4],x,2.04,.28,g));
+ if(o.hat)mesh(cyl(.24,.38,.22),o.hat[4],0,2.34,0,g);
+ if(o.neck)mesh(new THREE.TorusGeometry(.17,.035,8,20),o.neck[4],0,1.67,.17,g).rotation.x=1.1;
+ if(o.ring)mesh(ball(.05),o.ring[4],.45,.86,.07,g);
+ if(o.bag)mesh(box(.3,.3,.15),o.bag[4],-.55,.95,.05,g);
+ scene.add(g);return g}
+let me=avatar(owned),spin=0,drag=null;
+function dress(){scene.remove(me);me=avatar(owned)}
+const el=gl.domElement;el.onpointerdown=e=>drag=e.clientX;el.onpointermove=e=>{if(drag!==null){spin+=(e.clientX-drag)*.01;drag=e.clientX}};el.onpointerup=el.onpointercancel=()=>drag=null;
+function size(){const v=$('#view'),w=v.clientWidth,h=v.clientHeight;gl.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);
+let walker=null;
+(function loop(){requestAnimationFrame(loop);me.rotation.y=spin;
+ if(walker){walker.position.z+=.025;if(walker.position.z>1.5)walker.position.z=1.5}
+ cam.position.set(0,2,5.8);cam.lookAt(0,1.2,0);gl.render(scene,cam)})();
+
+// chat and reports
+function chatBox(){return `<div id="log"></div><input id="msg" placeholder="Say something"><button onclick="send()">Send</button><button onclick="report()">Report</button>`}
+function say(who,text){if(reported.includes(who))return;chat.push(who+': '+text);showChat()}
+function showChat(){const l=$('#log');if(l){l.textContent='';chat.slice(-20).forEach(t=>{const d=document.createElement('div');d.textContent=t;l.appendChild(d)});l.scrollTop=1e6}}
+function send(){const t=$('#msg').value.trim();if(!t)return;say('You',t);$('#msg').value='';setTimeout(()=>say(rnd(bots),rnd(['nice!','love that','good luck','what did you buy?'])),900)}
+function report(){const name=$('#msg').value.trim(),b=bots.find(n=>n.toLowerCase()==name.toLowerCase());
+ if(!b){$('#msg').value='';$('#msg').placeholder='Type a name, then Report';return}
+ reported.push(b);chat=chat.filter(t=>!t.startsWith(b+':'));chat.push(b+' reported and muted');$('#msg').value='';showChat()}
+
+// game
+function vote(){panel.innerHTML='<h3>Vote for a theme</h3>'+Object.keys(themes).map(k=>`<button onclick="pick('${k}')">${themes[k]}</button>`).join('')}
+function pick(k){const n={W:0,C:0,R:0,P:0};n[k]++;bots.forEach(()=>n[rnd(Object.keys(n))]++);
+ const best=Math.max(...Object.values(n));theme=rnd(Object.keys(n).filter(x=>n[x]==best));shop();
+ timer=setInterval(()=>{left--;hud();if(left<=0)runway()},1000)}
+function hud(){$('#stage').textContent=themes[theme];$('#info').textContent=`$${money}  ${left}s`}
+const sold=new Set,offers={};
+function shop(){mode='shop';hud();panel.innerHTML=`<button class="go" onclick="runway()">Go to the ramp</button>`+
+ items.map((it,i)=>sold.has(i)?'':`<div class="item"><i class="sw" style="background:#${it[4].toString(16).padStart(6,'0')}"></i><span>${it[0]} (${it[1]}) $${offers[i]??it[3]}</span><button onclick="bargain(${i})">Bargain</button><button onclick="buy(${i})">Buy</button></div>`).join('')+chatBox();showChat()}
+function bargain(i){const y=panel.scrollTop;panel.innerHTML=`<p>Seller: "${items[i][0]}, best quality! $${items[i][3]}."</p>
+<button onclick="deal(${i},.7)">Compliment the stall</button><button onclick="deal(${i},.4)">Offer a low price</button><button onclick="deal(${i},.5)">Start walking away</button>`;panel.scrollTop=0}
+function deal(i,chance){if(!(i in offers)){const ok=Math.random()<chance,cut=chance<.5?8:chance<.6?5:3;offers[i]=ok?Math.max(5,items[i][3]-cut):items[i][3];say('Seller',ok?'Okay, only for you.':'No discount today.')}else say('Seller','Final price!');shop()}
+function buy(i){const it=items[i],p=offers[i]??it[3],s=it[2];if(p>money){say('Seller','Not enough money.');return}
+ if(owned[s]){say('Seller',`You already bought a ${s} item. No returns!`);return}
+ if((s=='dress'||s=='suit')&&(owned.top||owned.bottom||owned.dress||owned.suit)||(s=='top'||s=='bottom')&&(owned.dress||owned.suit)){say('Seller','That clashes with what you bought.');return}
+ money-=p;owned[s]=it;sold.add(i);dress();const y=panel.scrollTop;shop();panel.scrollTop=y}
+
+let turn=0,mine=0;
+function runway(){clearInterval(timer);mode='ramp';market.visible=false;scene.remove(me);turn=0;walk()}
+function walk(){if(walker)scene.remove(walker);const isMe=turn==0,o=isMe?owned:{};walker=avatar(o);walker.position.z=-6;
+ $('#info').textContent=`${turn+1}/10`;const who=isMe?'You':bots[turn-1];
+ panel.innerHTML=`<h3>${who} on the ramp</h3>`+(isMe?'<button class="go" onclick="rate(0)">Finish walk</button>':[1,2,3,4,5].map(n=>`<button onclick="rate(${n})">${n}★</button>`).join(''))+chatBox();showChat()}
+function rate(n){if(turn==0){const worn=Object.values(owned),fit=worn.filter(i=>i[5].includes(theme)).length;
+  mine=Math.min(5,1+fit*.7+worn.length*.15)}
+ if(++turn<10)walk();else results()}
+function results(){scene.remove(walker);walker=null;me=avatar(owned);market.visible=true;
+ const list=[['You',mine],...bots.map(b=>[b,1+Math.random()])].sort((a,b)=>b[1]-a[1]);
+ $('#stage').textContent='Results';$('#info').textContent='';
+ panel.innerHTML=list.map((r,i)=>`<div>${i+1}. ${r[0]}: ${r[1].toFixed(1)}★</div>`).join('')+'<button class="go" onclick="location.reload()">Play again</button>'}
+size();vote();
+</script></body></html>
